@@ -147,12 +147,12 @@ When the advisory or the project is missing, the agent says what it needs and st
 | Step | What happens | Asks first |
 |---|---|---|
 | Inspect | A read-only subagent checks whether the project is affected and finds the fastest update command, the git and commit conventions, the post-update steps (migrations, config export, overwritten files) and the checks to run | |
-| Plan | One short plan: versions, branch, command, extra steps | ✔ |
-| Update | Creates a new branch, or a worktree if your checkout has work in progress. Runs one command in the project's own container (`docker compose run --rm --no-deps …`) without starting the whole stack. Runs an audit before and after the update to show the advisory is fixed | |
+| Plan | One short plan: versions, branch, command, extra steps. For the version, it shows the fix the advisory names and, when there is one, the newer release on the same line, each with its date. It recommends the newer one, and you pick | ✔ |
+| Update | Creates a new branch, or a worktree if your checkout has work in progress. Runs one command in the project's own container (`docker compose run --rm --no-deps …`) without starting the whole stack. Changes only the advisory's packages: anything else the package manager rewrites in the lock file is reverted. Runs an audit before and after the update to show the advisory is fixed, and lists the audit's other findings as follow-ups for the MR | |
 | Tests | Suggests the project's test command | ✔ |
 | Commit | Checks the message against the hooks' rules before showing it, and prepares what the hooks need (e.g. installed dependencies), so the first attempt passes | ✔ |
 | Push, MR | Opens the MR with `gh` or `glab`, or with the skill you named | ✔ each |
-| Deploy | A subagent reads the CI/CD setup and recent runs to find how the team actually deploys. It warns if the target branch has other work not yet on production | ✔ every command, unless you approve a named step in advance (e.g. "play dev once the build is green") |
+| Deploy | A subagent reads the CI/CD setup and recent runs to find how the team actually deploys. It warns if the target branch has other work not yet on production. It merges with the MR head pinned and waits for pipelines with `wait_ci.py` (below) | ✔ every command, unless you approve a named step in advance (e.g. "play dev once the build is green") |
 | Smoke test | Offers [`smoke-test`](#smoke-test) on the deployed site | ✔ |
 | Clean up | Removes the worktree, the merged local branch and the Docker leftovers of the update's one-off runs | ✔ |
 
@@ -173,16 +173,34 @@ python3 skills/critical-update/scripts/check_release.py --help
 ```
 
 ```
-available packagist laravel/framework 12.74.0
-latest docker php 8.5.13
+available packagist laravel/framework 12.74.0 2026-11-24
+latest docker php 8.5.13 2026-11-25
 ```
 
-It supports Packagist, npm, PyPI, Docker Hub and GitHub. Exit 0 means published, 1 not yet, 2 error.
+It supports Packagist, npm, PyPI, Docker Hub and GitHub, and prints the publish date when the registry gives one (on Docker Hub, the tag's last push). Exit 0 means published, 1 not yet, 2 error.
+
+**Wait for a pipeline yourself:**
+
+```bash
+python3 skills/critical-update/scripts/wait_ci.py gitlab group/project 125278                       # whole pipeline
+python3 skills/critical-update/scripts/wait_ci.py gitlab group/project --sha <merge sha> --ref main build
+python3 skills/critical-update/scripts/wait_ci.py gitlab group/project 125278 --play deploy_dev     # plays the manual job, then waits
+python3 skills/critical-update/scripts/wait_ci.py github owner/repo 37590512794
+python3 skills/critical-update/scripts/wait_ci.py --help
+```
+
+```
+[13:58:01 +4m10s] build (388666): running -> success
+[13:58:31 +4m40s] 1/5 done; deploy_dev running 0m30s (~4m30s typical); est. finish ~14:02:31
+[14:06:25 +12m34s] finished: success https://gitlab.example.com/group/project/-/pipelines/125278
+```
+
+It reads the pipeline through `glab` or `gh` and their login, retries transient API errors, and stops at once when the CLI is not logged in. A pipeline that stops at a manual job counts as finished. Exit 0 means success, 1 failed, 2 error or timeout, 3 waiting for a manual action.
 
 ### Requirements
 
 - git, and Python 3.9+ (standard library only)
-- Docker, `gh` or `glab`, for projects that use them
+- Docker, `gh` or `glab` (logged in to the project's host), for projects that use them
 - Optional: a subagent tool (without one, the agent does the inspection itself) and a tool that starts new conversations (without one, a group run gives you prompts instead)
 
 ### Sandboxes and non-interactive runs
@@ -198,6 +216,8 @@ It supports Packagist, npm, PyPI, Docker Hub and GitHub. Exit 0 means published,
 **What it does only after your approval:** commit, push, open an MR, merge, run a pipeline job or workflow, tag, skip commit hooks (`--no-verify`). Each deploy command is approved on its own, even when you approved a similar command earlier.
 
 **What `check_release.py` connects to:** only the registry you name. It sends `GITHUB_TOKEN`, when set, only to `api.github.com`. It stores nothing.
+
+**What `wait_ci.py` does:** reads one pipeline or run through `glab api` or `gh api`, with the CLI's own login. It changes state only with `--play`, which plays the manual job you name; the agent passes it only after you approved that job. It stores nothing.
 
 ### Caveats
 
