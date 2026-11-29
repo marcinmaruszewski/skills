@@ -10,7 +10,7 @@ Allowed commands: files in the repository, `git log`/`git fetch`/`git describe`,
 2. **Practice**: read the last runs on the default branch and the last few production deploys. The way the team actually shipped recently wins over the definition when the two differ: which jobs ran, in which order, which were manual, who triggered them, how long they took.
 3. **Production state**: the commit or release now on production. Compare it with the target branch and list commits that would ride along with the update, excluding the update itself. List manual production jobs left over in older pipelines that would deploy a different commit if someone clicked them.
 4. **Migrations**: whether the production deploy runs the migrations the update needs (the framework's migrate command or a wrapper that runs it, such as `drush deploy`, `php artisan migrate --force`, `bin/magento setup:upgrade`, `bin/rails db:migrate`, `manage.py migrate`), with `file:line`, and the production database backup taken before the deploy (a pipeline job, a host schedule, a backup command in the deploy scripts), or none.
-5. **Status and rollback**: how to watch a step finish (command or URL) and how a previous deploy was rolled back, if the history shows one.
+5. **Status and rollback**: how to watch each step finish: on GitLab and GitHub, the arguments for `scripts/wait_ci.py` (relative to this file's directory): project, pipeline id or `--sha`/`--ref`, job names; elsewhere a command or URL. And how a previous deploy was rolled back, if the history shows one.
 
 ## Report
 
@@ -20,7 +20,7 @@ environments: <env>: <trigger> → <job/workflow> [manual|auto] [approval: …]
               …
 steps:        1. <step>: `<exact command>` or <UI action and URL>
               2. …
-watch:        <command or URL per step>
+watch:        <wait_ci.py arguments, or a command or URL, per step>
 production:   <commit or release on prod>; ride-along commits: <list or none>
 stale jobs:   <older manual production jobs to avoid, or none>
 migrations:   run on deploy: yes|no (<file:line>)
